@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TimeFrame, SearchResult } from '../types';
+import { TimeFrame, SearchResult, FavoriteItem } from '../types';
 import { ICONS } from '../constants';
 import { searchSymbols } from '../services/stockService';
 
@@ -7,16 +7,19 @@ interface SidebarProps {
   onAnalyze: (ticker: string, timeframe: TimeFrame) => void;
   isLoading: boolean;
   isSimulated?: boolean;
-  favorites: string[];
+  favorites: FavoriteItem[];
+  onToggleFavorite: (item: FavoriteItem) => void;
   onRemoveFavorite: (ticker: string) => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ onAnalyze, isLoading, isSimulated, favorites, onRemoveFavorite }) => {
+const Sidebar: React.FC<SidebarProps> = ({ onAnalyze, isLoading, isSimulated, favorites, onToggleFavorite, onRemoveFavorite }) => {
   const [tickerInput, setTickerInput] = useState('AAPL');
   const [timeframe, setTimeframe] = useState<TimeFrame>('6m');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showResults, setShowResults] = useState(false);
+
+  const isFav = (symbol: string) => favorites.some(fav => fav.symbol === symbol);
 
   // Handle the initial search request
   const handleSearchSubmit = async (e: React.FormEvent) => {
@@ -101,25 +104,46 @@ const Sidebar: React.FC<SidebarProps> = ({ onAnalyze, isLoading, isSimulated, fa
                             <span>Simbolo</span>
                             <span>Borsa</span>
                         </div>
-                        {searchResults.map((res, idx) => (
-                            <button
-                                key={`${res.symbol}-${idx}`}
-                                onClick={() => handleSelectResult(res)}
-                                className="w-full text-left px-4 py-3 border-b border-slate-800 hover:bg-indigo-900/20 hover:border-indigo-500/30 transition-all group last:border-0"
-                            >
-                                <div className="flex justify-between items-center mb-1">
-                                    <span className="font-bold text-white group-hover:text-indigo-400 transition-colors">
-                                        {res.symbol}
-                                    </span>
-                                    <span className="text-xs bg-slate-800 px-2 py-0.5 rounded text-slate-300 border border-slate-700">
-                                        {res.exchange}
-                                    </span>
+                        {searchResults.map((res, idx) => {
+                            const favorited = isFav(res.symbol);
+                            return (
+                                <div
+                                    key={`${res.symbol}-${idx}`}
+                                    className="w-full flex items-center justify-between border-b border-slate-800 hover:bg-slate-800/40 transition-all group last:border-0"
+                                >
+                                    <button
+                                        onClick={() => handleSelectResult(res)}
+                                        className="flex-1 text-left px-4 py-3"
+                                    >
+                                        <div className="flex justify-between items-center mb-1">
+                                            <span className="font-bold text-white group-hover:text-indigo-400 transition-colors">
+                                                {res.symbol}
+                                            </span>
+                                            <span className="text-xs bg-slate-800 px-2 py-0.5 rounded text-slate-300 border border-slate-700">
+                                                {res.exchange}
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-slate-400 truncate pr-2">
+                                            {res.shortname}
+                                        </div>
+                                    </button>
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onToggleFavorite({
+                                                symbol: res.symbol,
+                                                name: res.shortname,
+                                                exchange: res.exchange
+                                            });
+                                        }}
+                                        className={`p-3 mr-1 text-slate-500 hover:text-yellow-400 transition-colors flex items-center justify-center`}
+                                        title={favorited ? "Rimuovi dai preferiti" : "Aggiungi ai preferiti"}
+                                    >
+                                        {favorited ? ICONS.STAR_FILLED : ICONS.STAR}
+                                    </button>
                                 </div>
-                                <div className="text-xs text-slate-400 truncate pr-2">
-                                    {res.shortname}
-                                </div>
-                            </button>
-                        ))}
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className="p-4 text-center text-slate-400 text-sm">
@@ -145,17 +169,32 @@ const Sidebar: React.FC<SidebarProps> = ({ onAnalyze, isLoading, isSimulated, fa
                 <span>Preferiti</span>
                 <span className="bg-indigo-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">{favorites.length}</span>
              </label>
-             <div className="max-h-[200px] overflow-y-auto pr-1 space-y-1">
-               {favorites.map((favTicker) => (
-                 <div key={favTicker} className="group flex items-center justify-between bg-slate-700/50 hover:bg-slate-700 rounded-lg p-2 transition-colors border border-transparent hover:border-slate-600">
+             <div className="max-h-[250px] overflow-y-auto pr-1 space-y-2">
+               {favorites.map((fav) => (
+                 <div 
+                   key={fav.symbol} 
+                   className="group flex items-center justify-between bg-slate-900/50 hover:bg-slate-900 border border-slate-700/50 hover:border-slate-600 rounded-xl p-3 transition-all shadow-sm"
+                 >
                     <button 
-                      onClick={() => onAnalyze(favTicker, timeframe)}
-                      className="flex-1 text-left font-semibold text-slate-200 hover:text-indigo-400 transition-colors text-sm"
+                      onClick={() => onAnalyze(fav.symbol, timeframe)}
+                      className="flex-1 text-left min-w-0"
                     >
-                      {favTicker}
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <span className="font-bold text-white group-hover:text-indigo-400 transition-colors text-sm truncate">
+                          {fav.symbol}
+                        </span>
+                        {fav.exchange && (
+                          <span className="text-[10px] bg-slate-800 px-1.5 py-0.2 rounded text-slate-400 border border-slate-700/80">
+                            {fav.exchange}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate pr-2">
+                        {fav.name || fav.symbol}
+                      </div>
                     </button>
                     <button 
-                      onClick={() => onRemoveFavorite(favTicker)}
+                      onClick={() => onRemoveFavorite(fav.symbol)}
                       className="text-slate-500 hover:text-rose-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                       title="Rimuovi dai preferiti"
                     >

@@ -48,3 +48,10 @@ export interface SearchResult {
   exchange: string;
   type: string;
 }
+
+export interface FavoriteItem {
+  symbol: string;
+  name: string;
+  exchange?: string;
+}
+

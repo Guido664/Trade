@@ -4,7 +4,7 @@ import IndicatorCard from './components/IndicatorCard';
 import SignalAlert from './components/SignalAlert';
 import { generateMarketData } from './services/stockService';
 import { generateStockInsight } from './services/geminiService';
-import { AnalysisResult, TimeFrame } from './types';
+import { AnalysisResult, TimeFrame, FavoriteItem } from './types';
 import { ICONS } from './constants';
 
 const App: React.FC = () => {
@@ -14,9 +14,27 @@ const App: React.FC = () => {
   const [aiLoading, setAiLoading] = useState(false);
   
   // Favorites State with lazy initialization from localStorage
-  const [favorites, setFavorites] = useState<string[]>(() => {
+  const [favorites, setFavorites] = useState<FavoriteItem[]>(() => {
     const saved = localStorage.getItem('tm_favorites');
-    return saved ? JSON.parse(saved) : [];
+    if (!saved) return [];
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item: any) => {
+          if (typeof item === 'string') {
+            return { symbol: item, name: item, exchange: 'Global' };
+          }
+          return {
+            symbol: item.symbol || item.ticker || '',
+            name: item.name || item.shortname || item.symbol || '',
+            exchange: item.exchange || 'Global'
+          };
+        }).filter(item => item.symbol);
+      }
+    } catch (e) {
+      console.error("Failed to parse favorites", e);
+    }
+    return [];
   });
 
   // Load initial data on mount
@@ -30,20 +48,28 @@ const App: React.FC = () => {
     localStorage.setItem('tm_favorites', JSON.stringify(favorites));
   }, [favorites]);
 
-  const toggleFavorite = () => {
-    if (!result) return;
-    const ticker = result.ticker;
-    
-    if (favorites.includes(ticker)) {
-      setFavorites(prev => prev.filter(t => t !== ticker));
-    } else {
-      setFavorites(prev => [...prev, ticker]);
-    }
+  const toggleFavorite = (item?: FavoriteItem) => {
+    const symbolToToggle = item?.symbol || result?.ticker;
+    if (!symbolToToggle) return;
+
+    setFavorites(prev => {
+      const exists = prev.some(fav => fav.symbol === symbolToToggle);
+      if (exists) {
+        return prev.filter(fav => fav.symbol !== symbolToToggle);
+      } else {
+        const newFav: FavoriteItem = {
+          symbol: symbolToToggle,
+          name: item?.name || result?.ticker || symbolToToggle,
+          exchange: item?.exchange || (result?.isSimulated ? 'Simulato' : 'Global')
+        };
+        return [...prev, newFav];
+      }
+    });
   };
 
   const removeFavorite = (ticker: string) => {
-    setFavorites(prev => prev.filter(t => t !== ticker));
-  }
+    setFavorites(prev => prev.filter(fav => fav.symbol !== ticker));
+  };
 
   const handleAnalyze = async (ticker: string, timeframe: TimeFrame) => {
     setLoading(true);
@@ -72,7 +98,7 @@ const App: React.FC = () => {
     setAiLoading(false);
   };
 
-  const isFavorite = result ? favorites.includes(result.ticker) : false;
+  const isFavorite = result ? favorites.some(fav => fav.symbol === result.ticker) : false;
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-slate-900 text-slate-50 overflow-hidden">
@@ -81,6 +107,7 @@ const App: React.FC = () => {
         isLoading={loading} 
         isSimulated={result?.isSimulated}
         favorites={favorites}
+        onToggleFavorite={toggleFavorite}
         onRemoveFavorite={removeFavorite}
       />
 
@@ -102,7 +129,7 @@ const App: React.FC = () => {
                         {result.ticker}
                         </h1>
                         <button 
-                            onClick={toggleFavorite}
+                            onClick={() => toggleFavorite()}
                             className={`p-2 rounded-full transition-all ${isFavorite ? 'bg-yellow-500/10 hover:bg-yellow-500/20' : 'bg-slate-800 hover:bg-slate-700'}`}
                             title={isFavorite ? "Rimuovi dai Preferiti" : "Aggiungi ai Preferiti"}
                         >
